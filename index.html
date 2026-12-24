@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teste de avisos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#7A2E45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400;600&family=Pinyon+Script&display=swap">
+<style>
+:root{--bg:#F6EEDB;--tx:#3A1520;--ac:#7A2E45;--c1:#F9D5D9;--c2:#EADFC4;--mu:#6B4A55;--gn:#4F5E2E;--bt:#F6EEDB}
+@media (prefers-color-scheme:dark){:root{--bg:#2B0F18;--tx:#F6EEDB;--ac:#F4B7C4;--c1:#4A1F2E;--c2:#3A1824;--mu:#D9BFC5;--gn:#C5D197;--bt:#2B0F18}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:'Lora',serif;line-height:1.5;
+ padding:calc(env(safe-area-inset-top,0px) + 28px) 22px calc(env(safe-area-inset-bottom,0px) + 28px)}
+main{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font-family:'Pinyon Script',cursive;font-weight:400;font-size:48px;line-height:1.05;color:var(--ac);margin:0}
+p{margin:0}
+.card{background:var(--c1);border:1.5px solid var(--ac);border-radius:18px;padding:14px 16px}
+.linha{display:flex;justify-content:space-between;gap:12px;min-height:34px;align-items:center;font-size:15px}
+.ok{color:var(--gn);font-weight:600}.nao{color:var(--ac);font-weight:600}
+button{height:52px;border-radius:26px;border:0;background:var(--ac);color:var(--bt);font:inherit;font-size:16px;cursor:pointer}
+button.vazio{background:transparent;color:var(--ac);border:1.5px solid var(--ac)}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--gn);outline-offset:2px}
+textarea{width:100%;height:120px;border-radius:14px;border:1.5px solid var(--ac);background:var(--bg);color:var(--tx);padding:10px;font-size:12px;font-family:ui-monospace,monospace}
+#msg{font-size:14px;color:var(--mu);min-height:42px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Teste de avisos</h1>
+  <p>Confira se o seu iPhone consegue receber lembretes deste app.</p>
+
+  <div class="card" aria-live="polite">
+    <div class="linha"><span>Aberto pelo ícone da tela de início</span><span id="s-inst"></span></div>
+    <div class="linha"><span>Aparelho aceita avisos</span><span id="s-sup"></span></div>
+    <div class="linha"><span>Permissão de notificações</span><span id="s-perm"></span></div>
+    <div class="linha"><span>Inscrição criada</span><span id="s-sub"></span></div>
+  </div>
+
+  <button id="b-ativar">Ativar avisos</button>
+  <button id="b-local" class="vazio">Mostrar aviso de teste agora</button>
+  <p id="msg" role="status"></p>
+
+  <div class="card" id="box" hidden>
+    <p>Copie o texto abaixo e cole no arquivo <b>tools/assinatura.json</b> do seu computador.</p>
+    <textarea id="assin" readonly aria-label="Inscrição para copiar"></textarea>
+    <div style="height:10px"></div>
+    <button id="b-copiar">Copiar inscrição</button>
+  </div>
+</main>
+
+<script>
+// Cole aqui a chave pública gerada no seu computador (passo "Gerar as chaves").
+const VAPID_PUBLIC_KEY = 'BCdmJbGg2ptOE8cy17vVWAnhPM765DjngVIi_tMU8iqyVrFqXOBXGmrkUQpHLZYoWoSnvNf8Ppnq9Nxq1CXYSLY';
+
+const $ = (id) => document.getElementById(id);
+const marca = (id, ok, sim, nao) => { const e = $(id); e.textContent = ok ? sim : nao; e.className = ok ? 'ok' : 'nao'; };
+const instalado = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const suporta = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+function chaveParaBytes(s) {
+  const pad = '='.repeat((4 - (s.length % 4)) % 4);
+  const bin = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+async function atualizar() {
+  marca('s-inst', instalado(), 'sim', 'não');
+  marca('s-sup', suporta(), 'sim', 'não');
+  const perm = 'Notification' in window ? Notification.permission : 'indisponível';
+  marca('s-perm', perm === 'granted', 'permitida', perm === 'denied' ? 'bloqueada' : 'pendente');
+  let sub = null;
+  if (suporta()) {
+    const reg = await navigator.serviceWorker.getRegistration();
+    sub = reg ? await reg.pushManager.getSubscription() : null;
+  }
+  marca('s-sub', !!sub, 'sim', 'não');
+  if (sub) mostrar(sub);
+}
+
+function mostrar(sub) {
+  $('assin').value = JSON.stringify(sub.toJSON(), null, 2);
+  $('box').hidden = false;
+}
+
+async function registrar() {
+  if (!('serviceWorker' in navigator)) return null;
+  await navigator.serviceWorker.register('./sw.js');
+  return navigator.serviceWorker.ready;
+}
+
+$('b-ativar').addEventListener('click', async () => {
+  const msg = $('msg');
+  if (!suporta()) { msg.textContent = 'Este navegador não aceita avisos. No iPhone, abra pelo ícone na tela de início (iOS 16.4 ou mais novo).'; return; }
+  if (!instalado()) { msg.textContent = 'Abra o app pelo ícone da tela de início. No Safari comum os avisos não funcionam.'; return; }
+  if (VAPID_PUBLIC_KEY.startsWith('COLE')) { msg.textContent = 'Falta colar a chave pública no arquivo index.html.'; return; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { msg.textContent = 'Permissão não concedida. Ative em Ajustes do iPhone > Notificações.'; await atualizar(); return; }
+    const reg = await registrar();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveParaBytes(VAPID_PUBLIC_KEY) });
+    mostrar(sub);
+    msg.textContent = 'Avisos ativados. Copie a inscrição abaixo.';
+  } catch (e) {
+    msg.textContent = 'Não deu certo: ' + e.message;
+  }
+  await atualizar();
+});
+
+$('b-local').addEventListener('click', async () => {
+  if (!suporta() || Notification.permission !== 'granted') { $('msg').textContent = 'Primeiro toque em “Ativar avisos”.'; return; }
+  const reg = await registrar();
+  reg.showNotification('Lembrete de teste', { body: 'Se você está vendo isto, as notificações funcionam.', icon: './icon-192.png' });
+});
+
+$('b-copiar').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('assin').value); $('msg').textContent = 'Copiado.'; }
+  catch (e) { $('assin').select(); $('msg').textContent = 'Selecione o texto e use Copiar.'; }
+});
+
+registrar().then(atualizar).catch(atualizar);
+</script>
+</body>
+</html>
