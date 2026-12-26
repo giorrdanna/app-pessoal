@@ -15,7 +15,7 @@ const longo = (d) => SEMF[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.ge
 const LEMB = [[1440, '1 dia antes'], [60, '1 h antes'], [15, '15 min antes'], [5, '5 min antes']];
 const CORES = ['#7A2E45', '#4F5E2E', '#2F4A5E', '#8A5A2B', '#6B3F7A'];
 
-const S = { user: null, cats: [], comps: [], view: 'hoje', sub: 'hoje', dia: ymd(new Date()), filtro: null, form: null, msg: '', modoCadastro: false };
+const S = { user: null, cats: [], comps: [], view: 'hoje', sub: 'hoje', dia: ymd(new Date()), filtro: null, onb: null, form: null, msg: '', modoCadastro: false };
 const avisosPadrao = () => { try { return JSON.parse(localStorage.getItem('avisos')) || [1440, 60]; } catch { return [1440, 60]; } };
 const tema = () => localStorage.getItem('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 const aplicarTema = () => { document.documentElement.dataset.tema = tema(); };
@@ -45,7 +45,7 @@ const erro = (e) => { S.msg = 'Não deu certo: ' + (e.message || e); render(); }
 /* ---------- telas ---------- */
 function telaLogin() {
   const cad = S.modoCadastro;
-  return ESTRELAS + `<div class="login"><div class="titulo">${cad ? 'Criar conta' : 'Bem-vinda'}</div>
+  return `<div class="tex" aria-hidden="true"></div>` + ESTRELAS + `<div class="login"><div class="card"><div class="titulo">${cad ? 'Criar conta' : 'Bem-vinda'}</div>
   <p>${cad ? 'Crie sua conta para guardar seus lembretes.' : 'Entre para ver seus lembretes em todos os aparelhos.'}</p>
   <form data-f="login" style="display:flex;flex-direction:column;gap:12px">
   ${cad ? '<label class="campo"><span>Nome</span><input id="l-nome" autocomplete="given-name"></label>' : ''}
@@ -53,7 +53,31 @@ function telaLogin() {
   <label class="campo"><span>Senha</span><input id="l-senha" type="password" autocomplete="${cad ? 'new-password' : 'current-password'}" minlength="6" required></label>
   <p class="msg" role="status">${esc(S.msg)}</p>
   <button class="btn" type="submit">${cad ? 'Criar conta' : 'Entrar'}</button></form>
-  <button class="btn vazio" data-a="modo">${cad ? 'Já tenho conta' : 'Criar conta'}</button></div>`;
+  <div style="height:10px"></div><button class="btn vazio" style="width:100%" data-a="modo">${cad ? 'Já tenho conta' : 'Criar conta'}</button></div></div>`;
+}
+
+function telaCarta() {
+  return `<div class="tex" aria-hidden="true"></div>` + ESTRELAS + `<div class="cartatela"><div class="env"><div class="flap"></div>
+  <div class="carta"><div class="t1">Querida Gigi,</div><div class="t2">Aqui ficam seus compromissos, lembretes e tudo o que importa. Vamos organizar o seu dia?</div></div><div class="corpo"></div></div>
+  <div class="pill" style="background:var(--bg);padding:2px 10px">passo 1 de 5</div>
+  <button class="btn btanim" style="flex:none;width:min(320px,100%)" data-a="comecar">Começar</button></div>`;
+}
+
+function telaOnb() {
+  const passo = { inst: 3, avisos: 4, primeiro: 5 }[S.onb];
+  let t, txt, corpo;
+  if (S.onb === 'inst') {
+    t = 'Tela de início'; txt = 'Adicione o app à tela de início para abrir rápido e receber os avisos.';
+    corpo = `<div class="card"><p>1. Toque em Compartilhar no navegador.</p><p>2. Escolha “Adicionar à Tela de Início”.</p><p>3. Abra o app pelo novo ícone.</p></div><button class="btn" data-a="onbprox">Já adicionei</button><button class="btn vazio" data-a="onbprox">Pular</button>`;
+  } else if (S.onb === 'avisos') {
+    t = 'Avisos'; txt = 'Escolha como quer ser lembrada dos compromissos.';
+    const av = avisosPadrao();
+    corpo = `<div class="card"><div class="rot">✦ Aviso padrão</div><div class="chips" style="margin:8px 0">${LEMB.map(([m, x]) => `<button class="chip ${av.includes(m) ? 'on' : ''}" data-a="avpad" data-m="${m}">${x}</button>`).join('')}</div></div><div class="card"><p class="mu">Para receber avisos, o app precisa estar aberto pelo ícone da tela de início.</p><button class="btn" style="width:100%" data-a="ativar">Permitir notificações</button></div><p class="msg" role="status">${esc(S.msg)}</p><button class="btn verde" data-a="onbprox">Continuar</button>`;
+  } else {
+    t = 'Primeiro lembrete'; txt = 'Escreva do seu jeito. O app entende data, hora e local.';
+    corpo = `<div class="card"><div class="rot">✦ Experimente</div><form class="qa" data-f="rapido"><input id="qa" placeholder="dentista sexta 15h" aria-label="Primeiro lembrete" autocomplete="off"><button class="enviar" aria-label="Interpretar">➤</button></form><p class="mu">Ex.: “almoço amanhã na churrascaria X 12h”</p></div><button class="btn vazio" data-a="onbfim">Pular</button>`;
+  }
+  return `<div class="tex" aria-hidden="true"></div>` + ESTRELAS + `<div class="login"><div class="pill" style="background:var(--bg);align-self:flex-start;padding:2px 10px">passo ${passo} de 5</div><div class="titulo" style="background:var(--bg);align-self:flex-start;padding:0 14px;border-radius:14px">${t}</div><div class="card"><p style="margin:0">${txt}</p></div>${corpo}</div>`;
 }
 
 function cabecalho() {
@@ -65,7 +89,8 @@ function cabecalho() {
     ? '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
     : '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.7C3.7 8.5 2 12 2 12s3.6 6 10 6a9.8 9.8 0 0 0 4.1-.9"/></svg>';
   const ini = esc((nome || S.user.email || '?')[0].toUpperCase());
-  return `${ESTRELAS}<header><div><div class="titulo">${t}</div><div class="sub">${esc(sub)}</div></div><div class="acoes"><button class="redondo" data-a="ajustes" aria-label="Ajustes">${ini}</button><button class="redondo" data-a="tema" aria-label="Mudar para modo ${escuro ? 'claro' : 'escuro'}">${olho}</button></div></header>`;
+  const foto = localStorage.getItem('foto');
+  return `${ESTRELAS}<div class="flor" aria-hidden="true"><img src="flor.jpg" alt=""></div><header><div><div class="titulo">${t}</div><div class="sub">${esc(sub)}</div></div><div class="acoes"><button class="redondo" data-a="ajustes" aria-label="Ajustes">${foto ? `<img class="foto" src="${foto}" alt="">` : ini}</button><button class="redondo" data-a="tema" aria-label="Mudar para modo ${escuro ? 'claro' : 'escuro'}">${olho}</button></div></header>`;
 }
 
 const nav = () => '<nav class="nav" aria-label="Seções">' + [['hoje', 'Hoje'], ['notas', 'Notas'], ['gastos', 'Gastos'], ['treino', 'Treino'], ['estudos', 'Estudos']].map(([v, t]) => `<button data-a="ir" data-v="${v}" class="${S.view === v ? 'on' : ''}">${t}</button>`).join('') + '</nav>';
@@ -119,7 +144,8 @@ function telaBreve(t, d) { return `<div class="card verde"><div class="sc">${t}<
 
 function telaAjustes() {
   const av = avisosPadrao(), t = localStorage.getItem('tema');
-  return `<div class="card"><div style="font-weight:600">${esc(S.user.user_metadata?.nome || 'Você')}</div><div class="mu">${esc(S.user.email)}</div></div>
+  const foto = localStorage.getItem('foto');
+  return `<div class="card"><div class="sp"><div style="display:flex;gap:12px;align-items:center;min-width:0"><span class="redondo" style="width:56px;height:56px;flex:none">${foto ? `<img class="foto" src="${foto}" alt="Foto de perfil">` : esc((S.user.user_metadata?.nome || S.user.email || '?')[0].toUpperCase())}</span><div style="min-width:0"><div style="font-weight:600">${esc(S.user.user_metadata?.nome || 'Você')}</div><div class="mu" style="overflow-wrap:anywhere">${esc(S.user.email)}</div></div></div><button class="btn vazio" style="flex:none;height:44px" data-a="trocarfoto">Trocar foto</button></div><input id="foto" type="file" accept="image/*" hidden></div>
   <div class="card"><div class="rot">✦ Categorias</div>${S.cats.map((c) => `<div class="sp"><span><span style="color:${esc(c.cor)}">●</span> ${esc(c.nome)}</span></div>`).join('')}
   <form class="linha" data-f="cat" style="margin-top:8px"><label class="campo"><span>Nova categoria</span><input id="nc" autocomplete="off"></label><button class="btn" style="flex:none;height:auto">Adicionar</button></form></div>
   <div class="card"><div class="rot">✦ Aviso padrão</div><div class="chips" style="margin-top:8px">${LEMB.map(([m, x]) => `<button class="chip ${av.includes(m) ? 'on' : ''}" data-a="avpad" data-m="${m}">${x}</button>`).join('')}</div></div>
@@ -132,7 +158,8 @@ function telaAjustes() {
 
 function render() {
   aplicarTema();
-  if (!S.user) { R.innerHTML = telaLogin(); return; }
+  if (!S.user) { R.innerHTML = localStorage.getItem('carta') ? telaLogin() : telaCarta(); return; }
+  if (S.onb) { R.innerHTML = telaOnb(); return; }
   const corpo = { hoje: telaHoje, form: telaForm, ajustes: telaAjustes,
     notas: () => telaBreve('Notas', 'Listas de mercado e wishlists.'), gastos: () => telaBreve('Gastos', 'Recebimentos e gastos por categoria.'),
     treino: () => telaBreve('Treino', 'Divisão e descrição dos treinos.'), estudos: () => telaBreve('Estudos', 'Trilhas e progresso.') }[S.view]();
@@ -151,7 +178,8 @@ async function salvar() {
   let id = f.id;
   if (id) { const r = await sb.from('compromissos').update(row).eq('id', id); if (r.error) return erro(r.error); await sb.from('lembretes').delete().eq('compromisso_id', id); }
   else { const r = await sb.from('compromissos').insert(row).select('id').single(); if (r.error) return erro(r.error); id = r.data.id; }
-  if (f.lembretes.length) { const r = await sb.from('lembretes').insert(f.lembretes.map((m) => ({ compromisso_id: id, antecedencia_min: m }))); if (r.error) return erro(r.error); }
+  const futuros = f.lembretes.filter((m) => new Date(row.inicio).getTime() - m * 60000 > Date.now());
+  if (futuros.length) { const r = await sb.from('lembretes').insert(futuros.map((m) => ({ compromisso_id: id, antecedencia_min: m }))); if (r.error) return erro(r.error); }
   await carregar(); S.view = 'hoje'; S.sub = 'hoje'; S.dia = f.data; S.form = null; S.msg = ''; render();
 }
 
@@ -173,6 +201,10 @@ async function ativar() {
 }
 
 const acoes = {
+  comecar() { localStorage.setItem('carta', '1'); render(); },
+  onbprox() { S.msg = ''; S.onb = S.onb === 'inst' ? 'avisos' : 'primeiro'; render(); },
+  onbfim() { localStorage.setItem('onbFim', '1'); S.onb = null; S.msg = ''; render(); },
+  trocarfoto() { document.getElementById('foto').click(); },
   modo() { S.modoCadastro = !S.modoCadastro; S.msg = ''; render(); },
   tema() { localStorage.setItem('tema', tema() === 'dark' ? 'light' : 'dark'); render(); },
   ajustes() { S.msg = ''; S.view = 'ajustes'; render(); },
@@ -214,6 +246,7 @@ R.addEventListener('submit', async (e) => {
     if (!S.user) render();
   } else if (f === 'rapido') {
     const t = val('qa').trim(); if (!t) return;
+    if (S.onb) { localStorage.setItem('onbFim', '1'); S.onb = null; }
     const r = interpretar(t); abrirForm({ ...r, origem: t });
   } else if (f === 'cat') {
     const n = val('nc').trim(); if (!n) return;
@@ -222,12 +255,23 @@ R.addEventListener('submit', async (e) => {
   }
 });
 
+async function processarFoto(arq) {
+  if (!arq) return;
+  try {
+    const img = await createImageBitmap(arq), t = 200, c = document.createElement('canvas'), m = Math.min(img.width, img.height);
+    c.width = c.height = t; c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, t, t);
+    localStorage.setItem('foto', c.toDataURL('image/jpeg', 0.85)); S.msg = 'Foto atualizada neste aparelho.';
+  } catch (e) { S.msg = 'Não consegui usar essa foto: ' + e.message; }
+  render();
+}
+R.addEventListener('change', (e) => { if (e.target.id === 'foto') processarFoto(e.target.files[0]); });
+
 /* ---------- início ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 document.addEventListener('visibilitychange', async () => { if (!document.hidden && S.user && S.view !== 'form') { await carregar(); render(); } });
 sb.auth.onAuthStateChange(async (_ev, sessao) => {
   const novo = sessao?.user || null;
-  if (novo && novo.id !== S.user?.id) { S.user = novo; S.msg = ''; await carregar(); render(); }
+  if (novo && novo.id !== S.user?.id) { S.user = novo; S.msg = ''; S.onb = localStorage.getItem('onbFim') ? null : (instalado() ? 'avisos' : 'inst'); await carregar(); render(); }
   else if (!novo && S.user) { Object.assign(S, { user: null, comps: [], cats: [], view: 'hoje', msg: '' }); render(); }
 });
 sb.auth.getSession().then(({ data }) => { if (!data.session) render(); });
