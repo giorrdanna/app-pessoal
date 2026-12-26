@@ -80,3 +80,11 @@ html[data-tema=dark] .tex{opacity:.3}
 @keyframes write{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.flap,.carta,.t1,.t2,.btanim{animation:none}}
+
+.sp.feito .chk span{background:var(--gn);border-color:var(--gn)}
+.riscado{text-decoration:line-through;color:var(--mu)}
+.chk{color:var(--mu);font-size:20px}
+.banner{position:relative;height:76px;border-radius:18px;overflow:hidden;border:1.5px solid var(--ac)}
+.banner img{width:100%;height:100%;object-fit:cover;display:block}
+.banner .veu{position:absolute;inset:0;background:linear-gradient(90deg,var(--bg),transparent)}
+.banner .sc,.banner div{z-index:1}

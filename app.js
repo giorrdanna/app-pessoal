@@ -1,6 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, VAPID_PUBLIC_KEY } from './config.js';
 import { interpretar } from './parser.js';
+import { criarModulos } from './modulos.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const R = document.getElementById('app');
@@ -15,7 +16,7 @@ const longo = (d) => SEMF[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.ge
 const LEMB = [[1440, '1 dia antes'], [60, '1 h antes'], [15, '15 min antes'], [5, '5 min antes']];
 const CORES = ['#7A2E45', '#4F5E2E', '#2F4A5E', '#8A5A2B', '#6B3F7A'];
 
-const S = { user: null, cats: [], comps: [], view: 'hoje', sub: 'hoje', dia: ymd(new Date()), filtro: null, onb: null, form: null, msg: '', modoCadastro: false };
+const S = { user: null, cats: [], comps: [], view: 'hoje', sub: 'hoje', dia: ymd(new Date()), filtro: null, onb: null, splash: true, form: null, msg: '', modoCadastro: false };
 const avisosPadrao = () => { try { return JSON.parse(localStorage.getItem('avisos')) || [1440, 60]; } catch { return [1440, 60]; } };
 const tema = () => localStorage.getItem('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 const aplicarTema = () => { document.documentElement.dataset.tema = tema(); };
@@ -39,6 +40,7 @@ async function carregar() {
   const k = await sb.from('compromissos').select('*').order('inicio');
   if (k.error) S.msg = 'Não consegui carregar os dados: ' + k.error.message;
   S.comps = k.data || [];
+  await mod.carregar();
 }
 const erro = (e) => { S.msg = 'Não deu certo: ' + (e.message || e); render(); };
 
@@ -60,7 +62,7 @@ function telaCarta() {
   return `<div class="tex" aria-hidden="true"></div>` + ESTRELAS + `<div class="cartatela"><div class="env"><div class="flap"></div>
   <div class="carta"><div class="t1">Querida Gigi,</div><div class="t2">Aqui ficam seus compromissos, lembretes e tudo o que importa. Vamos organizar o seu dia?</div></div><div class="corpo"></div></div>
   <div class="pill" style="background:var(--bg);padding:2px 10px">passo 1 de 5</div>
-  <button class="btn btanim" style="flex:none;width:min(320px,100%)" data-a="comecar">Começar</button></div>`;
+  <button class="btn btanim" style="flex:none;width:min(320px,100%)" data-a="comecar">Começar</button><button class="btn vazio" style="flex:none;width:min(320px,100%);height:44px;background:var(--bg)" data-a="comecar">Pular</button></div>`;
 }
 
 function telaOnb() {
@@ -83,7 +85,7 @@ function telaOnb() {
 function cabecalho() {
   const nome = S.user.user_metadata?.nome || '';
   const t = { hoje: nome ? 'Olá, ' + esc(nome) : 'Olá', form: 'Lembrete', ajustes: 'Ajustes', notas: 'Notas', gastos: 'Gastos', treino: 'Treino', estudos: 'Estudos' }[S.view];
-  const sub = { hoje: longo(new Date()), form: 'confira antes de salvar', ajustes: 'conta e preferências' }[S.view] || 'em breve';
+  const sub = { hoje: longo(new Date()), form: 'confira antes de salvar', ajustes: 'conta e preferências', notas: 'listas e wishlists', gastos: MESES[new Date().getMonth()], treino: 'divisão da semana', estudos: 'trilhas e progresso' }[S.view] || '';
   const escuro = tema() === 'dark';
   const olho = escuro
     ? '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
@@ -158,11 +160,11 @@ function telaAjustes() {
 
 function render() {
   aplicarTema();
-  if (!S.user) { R.innerHTML = localStorage.getItem('carta') ? telaLogin() : telaCarta(); return; }
+  if (S.splash) { R.innerHTML = telaCarta(); return; }
+  if (!S.user) { R.innerHTML = telaLogin(); return; }
   if (S.onb) { R.innerHTML = telaOnb(); return; }
   const corpo = { hoje: telaHoje, form: telaForm, ajustes: telaAjustes,
-    notas: () => telaBreve('Notas', 'Listas de mercado e wishlists.'), gastos: () => telaBreve('Gastos', 'Recebimentos e gastos por categoria.'),
-    treino: () => telaBreve('Treino', 'Divisão e descrição dos treinos.'), estudos: () => telaBreve('Estudos', 'Trilhas e progresso.') }[S.view]();
+    notas: () => mod.telas.notas(), gastos: () => mod.telas.gastos(), treino: () => mod.telas.treino(), estudos: () => mod.telas.estudos() }[S.view]();
   R.innerHTML = cabecalho() + `<main>${S.view === 'hoje' && S.msg ? `<p class="msg" role="status">${esc(S.msg)}</p>` : ''}${corpo}</main>` + (S.view === 'form' || S.view === 'ajustes' ? '' : nav());
 }
 
@@ -201,7 +203,7 @@ async function ativar() {
 }
 
 const acoes = {
-  comecar() { localStorage.setItem('carta', '1'); render(); },
+  comecar() { S.splash = false; render(); },
   onbprox() { S.msg = ''; S.onb = S.onb === 'inst' ? 'avisos' : 'primeiro'; render(); },
   onbfim() { localStorage.setItem('onbFim', '1'); S.onb = null; S.msg = ''; render(); },
   trocarfoto() { document.getElementById('foto').click(); },
@@ -229,13 +231,29 @@ const acoes = {
   avpad(b) { const m = +b.dataset.m, a = avisosPadrao(); localStorage.setItem('avisos', JSON.stringify(a.includes(m) ? a.filter((x) => x !== m) : [...a, m])); render(); },
   aparencia(b) { b.dataset.v ? localStorage.setItem('tema', b.dataset.v) : localStorage.removeItem('tema'); render(); },
   ativar,
-  async testeaviso() { if (!('Notification' in window) || Notification.permission !== 'granted') { S.msg = 'Primeiro toque em Ativar avisos.'; return render(); } (await navigator.serviceWorker.ready).showNotification('Lembrete de teste', { body: 'As notificações estão funcionando.', icon: './icon-192.png' }); },
+  async testeaviso() {
+    S.msg = 'Enviando aviso de teste...'; render();
+    try {
+      const r = await sb.functions.invoke('enviar-avisos', { body: { teste: true } });
+      if (r.error) throw r.error;
+      S.msg = r.data?.enviados ? 'Aviso enviado. Se não aparecer, saia do app ou bloqueie a tela e espere alguns segundos.' : 'O servidor não achou aparelho ativado. Toque em Ativar avisos e tente de novo.';
+    } catch (e) {
+      S.msg = 'Não consegui pelo servidor (' + (e.message || e) + '). Tentando aviso local.';
+      try { if (Notification.permission !== 'granted') throw new Error('permissão de notificações não concedida'); (await navigator.serviceWorker.ready).showNotification('Lembrete de teste', { body: 'Aviso local funcionando.', icon: './icon-192.png' }); }
+      catch (e2) { S.msg += ' Local também falhou: ' + e2.message + '.'; }
+    }
+    render();
+  },
   async sair() { await sb.auth.signOut(); },
 };
+
+const mod = criarModulos({ sb, S, esc, render, erro, ymd });
+Object.assign(acoes, mod.acoes);
 
 R.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && acoes[b.dataset.a]) acoes[b.dataset.a](b, e); });
 R.addEventListener('submit', async (e) => {
   e.preventDefault(); const f = e.target.dataset.f;
+  if (mod.submit(f, e.target)) return;
   if (f === 'login') {
     const email = val('l-email').trim(), senha = val('l-senha');
     if (S.modoCadastro) {
@@ -275,3 +293,4 @@ sb.auth.onAuthStateChange(async (_ev, sessao) => {
   else if (!novo && S.user) { Object.assign(S, { user: null, comps: [], cats: [], view: 'hoje', msg: '' }); render(); }
 });
 sb.auth.getSession().then(({ data }) => { if (!data.session) render(); });
+render();
